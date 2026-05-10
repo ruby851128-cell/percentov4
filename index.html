@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Percento — 資產追蹤</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg: #f0f2f5;
+            --surface: #ffffff;
+            --surface2: #f5f6f8;
+            --surface3: #eceef2;
+            --border: rgba(0,0,0,0.08);
+            --border-hover: rgba(0,0,0,0.15);
+            --text: #1a1c22;
+            --text-muted: #6b7280;
+            --text-dim: #9ca3af;
+            --accent: #3b5bdb;
+            --accent-light: #eef2ff;
+            --accent-dark: #2f4ac2;
+            --red: #e03131;
+            --red-light: #fff5f5;
+            --emerald: #099268;
+            --emerald-light: #ebfbee;
+        }
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body { font-family:'DM Sans',sans-serif; background:var(--bg); color:var(--text); min-height:100vh; padding:24px 16px 80px; }
+        #app { max-width:640px; margin:0 auto; }
+
+        /* Header */
+        header { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:32px; }
+        .logo { font-family:'DM Serif Display',serif; font-size:22px; color:var(--text); }
+        .logo span { color:var(--accent); }
+        .date-label { font-size:11px; color:var(--text-dim); margin-top:3px; }
+        .backup-row { display:flex; gap:14px; margin-top:6px; }
+        .backup-btn { background:none; border:none; cursor:pointer; font-size:10px; color:var(--text-dim); font-family:'DM Sans',sans-serif; letter-spacing:0.04em; text-transform:uppercase; transition:color 0.15s; display:flex; align-items:center; gap:4px; }
+        .backup-btn:hover { color:var(--accent); }
+        .header-actions { display:flex; gap:8px; }
+        .btn-icon { width:40px; height:40px; border-radius:12px; border:1px solid var(--border); background:var(--surface); color:var(--text-muted); cursor:pointer; display:flex; align-items:center; justify-content:center; transition:all 0.15s; box-shadow:0 1px 3px rgba(0,0,0,0.06); }
+        .btn-icon:hover { border-color:var(--border-hover); color:var(--text); }
+        .btn-icon.primary { background:var(--accent); border-color:var(--accent); color:#fff; box-shadow:0 4px 12px rgba(59,91,219,0.3); }
+        .btn-icon.primary:hover { background:var(--accent-dark); }
+        .btn-icon svg { width:16px; height:16px; stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+
+        /* Hero */
+        .hero { background:var(--accent); border-radius:24px; padding:32px; margin-bottom:12px; position:relative; overflow:hidden; box-shadow:0 8px 32px rgba(59,91,219,0.25); }
+        .hero::before { content:''; position:absolute; top:-80px; right:-80px; width:260px; height:260px; background:radial-gradient(circle,rgba(255,255,255,0.12) 0%,transparent 70%); pointer-events:none; }
+        .hero-label { font-size:10px; letter-spacing:0.18em; text-transform:uppercase; color:rgba(255,255,255,0.6); font-weight:600; }
+        .hero-amount { font-family:'DM Serif Display',serif; font-size:52px; line-height:1.05; color:#fff; margin:8px 0 4px; letter-spacing:-0.02em; position:relative; z-index:1; }
+        .hero-currency { font-size:16px; color:rgba(255,255,255,0.55); font-family:'DM Sans',sans-serif; font-weight:300; }
+        .hero-stats { display:grid; grid-template-columns:repeat(3,1fr); margin-top:28px; padding-top:20px; border-top:1px solid rgba(255,255,255,0.15); position:relative; z-index:1; }
+        .stat { padding:0 4px; }
+        .stat+.stat { border-left:1px solid rgba(255,255,255,0.15); padding-left:20px; }
+        .stat-label { font-size:9px; letter-spacing:0.12em; text-transform:uppercase; color:rgba(255,255,255,0.5); font-weight:600; margin-bottom:5px; }
+        .stat-value { font-family:'JetBrains Mono',monospace; font-size:14px; font-weight:600; color:rgba(255,255,255,0.9); }
+        .stat-value.cf { color:#a9f5c0; }
+        .stat-value.dv { color:#ffb3b3; }
+
+        /* Chart */
+        .chart-card { background:var(--surface); border:1px solid var(--border); border-radius:20px; padding:24px; margin-bottom:12px; box-shadow:0 1px 4px rgba(0,0,0,0.05); }
+        .chart-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; }
+        .chart-title { font-size:12px; font-weight:600; color:var(--text-muted); letter-spacing:0.06em; text-transform:uppercase; }
+        .chart-note { font-size:10px; color:var(--text-dim); }
+        .chart-wrap { display:flex; align-items:center; gap:28px; }
+        .chart-canvas-wrap { width:120px; height:120px; flex-shrink:0; }
+        .chart-legend { flex:1; display:flex; flex-direction:column; gap:9px; }
+        .legend-item { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--text-muted); }
+        .legend-dot { width:7px; height:7px; border-radius:50%; flex-shrink:0; }
+        .legend-pct { font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--text-dim); margin-left:auto; font-weight:600; }
+
+        /* Category Cards */
+        .category-list { display:flex; flex-direction:column; gap:8px; }
+        .cat-card { background:var(--surface); border:1px solid var(--border); border-radius:18px; overflow:hidden; box-shadow:0 1px 4px rgba(0,0,0,0.05); transition:box-shadow 0.15s; }
+        .cat-card:hover { box-shadow:0 3px 10px rgba(0,0,0,0.08); }
+        .cat-header { display:flex; justify-content:space-between; align-items:center; padding:16px 20px; cursor:pointer; user-select:none; }
+        .cat-left { display:flex; align-items:center; gap:10px; }
+        .cat-dot { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
+        .cat-name { font-size:14px; font-weight:600; color:var(--text); }
+        .cat-count { font-size:10px; color:var(--text-dim); background:var(--surface2); padding:2px 7px; border-radius:20px; font-weight:600; }
+        .cat-right { display:flex; align-items:center; gap:10px; }
+        .cat-total { font-family:'JetBrains Mono',monospace; font-size:14px; font-weight:600; color:var(--text); }
+        .cat-total.debt { color:var(--red); }
+        .chevron { color:var(--text-dim); transition:transform 0.2s; }
+        .chevron.open { transform:rotate(180deg); }
+        .chevron svg { width:14px; height:14px; stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+        .cat-items { display:none; padding:0 12px 12px; }
+        .cat-items.open { display:block; }
+
+        .asset-row { display:flex; justify-content:space-between; align-items:flex-start; padding:10px 10px; border-radius:10px; transition:background 0.1s; }
+        .asset-row:hover { background:var(--surface2); }
+        .asset-left { display:flex; flex-direction:column; gap:3px; flex:1; min-width:0; }
+        .asset-name { font-size:13px; font-weight:500; color:var(--text); }
+        .asset-sub { font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--text-dim); }
+        .asset-badge { display:inline-block; font-size:8px; letter-spacing:0.06em; text-transform:uppercase; background:var(--emerald-light); color:var(--emerald); padding:2px 6px; border-radius:4px; font-weight:700; margin-left:6px; }
+        .asset-badge.debt-b { background:var(--red-light); color:var(--red); }
+        .asset-right { display:flex; align-items:center; gap:10px; flex-shrink:0; }
+        .asset-value { font-family:'JetBrains Mono',monospace; font-size:13px; font-weight:600; color:var(--text); }
+        .delete-btn { background:none; border:none; cursor:pointer; color:var(--text-dim); padding:4px; border-radius:6px; transition:color 0.15s; display:flex; }
+        .delete-btn:hover { color:var(--red); }
+        .delete-btn svg { width:13px; height:13px; stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+
+        /* Debt detail */
+        .debt-detail { background:var(--surface2); border-radius:10px; padding:10px 12px; margin:4px 0 2px; display:grid; grid-template-columns:1fr 1fr; gap:6px 16px; }
+        .ddi { display:flex; flex-direction:column; gap:2px; }
+        .ddl { font-size:9px; text-transform:uppercase; letter-spacing:0.08em; color:var(--text-dim); font-weight:700; }
+        .ddv { font-family:'JetBrains Mono',monospace; font-size:12px; color:var(--text-muted); font-weight:500; }
+
+        @keyframes spin { to { transform:rotate(360deg); } }
+        .spinning { animation:spin 1s linear infinite; }
+
+        /* Modal */
+        .modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,0.4); backdrop-filter:blur(6px); display:none; align-items:flex-end; justify-content:center; z-index:100; }
+        .modal-overlay.open { display:flex; }
+        .modal { background:var(--surface); border-radius:28px 28px 0 0; padding:28px 24px 44px; width:100%; max-width:640px; max-height:92vh; overflow-y:auto; box-shadow:0 -8px 40px rgba(0,0,0,0.12); }
+        .modal-handle { width:36px; height:3px; background:var(--border-hover); border-radius:2px; margin:0 auto 24px; }
+        .modal-title { font-family:'DM Serif Display',serif; font-size:26px; color:var(--text); margin-bottom:24px; }
+
+        .field { margin-bottom:14px; }
+        .field-label { font-size:10px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted); font-weight:700; display:block; margin-bottom:7px; }
+        .field input,.field select { width:100%; background:var(--surface2); border:1.5px solid var(--border); border-radius:12px; padding:13px 15px; color:var(--text); font-family:'DM Sans',sans-serif; font-size:14px; outline:none; transition:border-color 0.15s; appearance:none; }
+        .field input:focus,.field select:focus { border-color:var(--accent); background:#fff; }
+        .field input::placeholder { color:var(--text-dim); }
+        .field-row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+        .field-row3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; }
+
+        .info-box { background:var(--accent-light); border:1.5px solid rgba(59,91,219,0.15); border-radius:12px; padding:12px 14px; font-size:12px; color:var(--accent); line-height:1.6; margin-bottom:14px; }
+        .info-box.green { background:var(--emerald-light); border-color:rgba(9,146,104,0.2); color:var(--emerald); }
+
+        .checkbox-field { display:flex; align-items:center; gap:10px; padding:12px 14px; background:var(--emerald-light); border:1.5px solid rgba(9,146,104,0.2); border-radius:12px; cursor:pointer; }
+        .checkbox-field input[type="checkbox"] { width:16px; height:16px; accent-color:var(--accent); flex-shrink:0; }
+        .checkbox-field span { font-size:12px; color:var(--emerald); font-weight:600; }
+
+        .modal-actions { display:grid; grid-template-columns:1fr 2fr; gap:10px; margin-top:24px; }
+        .btn-cancel { background:var(--surface2); border:1.5px solid var(--border); border-radius:14px; padding:15px; color:var(--text-muted); font-family:'DM Sans',sans-serif; font-size:14px; font-weight:600; cursor:pointer; transition:all 0.15s; }
+        .btn-cancel:hover { border-color:var(--border-hover); color:var(--text); }
+        .btn-save { background:var(--accent); border:none; border-radius:14px; padding:15px; color:#fff; font-family:'DM Sans',sans-serif; font-size:14px; font-weight:700; cursor:pointer; transition:background 0.15s; box-shadow:0 4px 14px rgba(59,91,219,0.3); }
+        .btn-save:hover { background:var(--accent-dark); }
+
+        ::-webkit-scrollbar { width:4px; }
+        ::-webkit-scrollbar-thumb { background:var(--surface3); border-radius:2px; }
+    </style>
+</head>
+<body>
+<div id="app">
+    <header>
+        <div>
+            <div class="logo">Per<span>cento</span></div>
+            <div class="date-label" id="currentDate"></div>
+            <div class="backup-row">
+                <button class="backup-btn" onclick="exportData()">
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>備份
+                </button>
+                <button class="backup-btn" onclick="importData()">
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>還原
+                </button>
+                <span id="syncStatus" style="font-size:10px;color:#9ca3af;letter-spacing:0.04em;text-transform:uppercase;align-self:center;">
+                    ☁ 連線中…
+                </span>
+            </div>
+        </div>
+        <div class="header-actions">
+            <button class="btn-icon" onclick="fetchAllPrices()" id="refreshBtn" title="更新行情">
+                <svg id="refreshIcon" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/></svg>
+            </button>
+            <button class="btn-icon primary" onclick="openAddModal()">
+                <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+        </div>
+    </header>
+
+    <div class="hero">
+        <div class="hero-label">Net Worth</div>
+        <div class="hero-amount" id="totalNetWorth"><span class="hero-currency">TWD </span>0</div>
+        <div class="hero-stats">
+            <div class="stat"><div class="stat-label">Assets</div><div class="stat-value" id="totalAssets">$0</div></div>
+            <div class="stat"><div class="stat-label">Cashflow /mo</div><div class="stat-value cf" id="totalMonthlyIncome">+$0</div></div>
+            <div class="stat"><div class="stat-label">Debt</div><div class="stat-value dv" id="totalDebt">$0</div></div>
+        </div>
+    </div>
+
+    <div class="chart-card">
+        <div class="chart-header">
+            <div class="chart-title">資產配置</div>
+            <div class="chart-note">排除負債</div>
+        </div>
+        <div class="chart-wrap">
+            <div class="chart-canvas-wrap"><canvas id="assetChart"></canvas></div>
+            <div class="chart-legend" id="chartLegend"></div>
+        </div>
+    </div>
+
+    <div class="category-list" id="categoryList"></div>
+</div>
+
+<!-- Modal -->
+<div class="modal-overlay" id="addModal">
+<div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">新增紀錄</div>
+
+    <div class="field">
+        <label class="field-label">分類</label>
+        <select id="inputCategory" onchange="toggleInputMode()">
+            <option value="stocks-tw">🇹🇼 台股（自動抓行情）</option>
+            <option value="stocks-us">🇺🇸 美股（自動抓行情）</option>
+            <option value="gold">✨ 黃金（自動抓行情）</option>
+            <option value="bonds">📊 債券 ETF（自動抓行情 + 配息）</option>
+            <option value="debt">🔴 負債（房貸／信貸）</option>
+            <option value="fixed">🏠 固定資產（房／車）</option>
+            <option value="cash">💵 流動資產（現金）</option>
+            <option value="receivable">📥 應收款（薪資／租金）</option>
+        </select>
+    </div>
+
+    <!-- 股票 -->
+    <div id="stockInputs">
+        <div class="field"><label class="field-label">標的代號</label><input type="text" id="inputSymbol" placeholder="例：2330 / VOO / QQQ"></div>
+        <div class="field"><label class="field-label">持有股數（股）</label><input type="number" id="inputShares" placeholder="例：1000"></div>
+    </div>
+
+    <!-- 債券：投入金額 -->
+    <div id="bondInputs" style="display:none">
+        <div class="info-box">💡 以「投入金額」記錄，系統會依最新淨值估算現值。若無法取得淨值，以投入金額顯示。</div>
+        <div class="field"><label class="field-label">標的代號</label><input type="text" id="bondSymbol" placeholder="例：TLT / 00679B / AGG"></div>
+        <div class="field"><label class="field-label">投入金額（TWD）</label><input type="number" id="bondAmount" placeholder="例：500000"></div>
+        <div class="field-row">
+            <div class="field" style="margin:0"><label class="field-label">年化配息率 %</label><input type="number" step="0.01" id="bondCoupon" placeholder="例：4.5"></div>
+            <div class="field" style="margin:0"><label class="field-label">配息頻率</label>
+                <select id="bondFrequency">
+                    <option value="12">每月</option><option value="4">每季</option>
+                    <option value="2" selected>每半年</option><option value="1">每年</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <!-- 黃金 -->
+    <div id="goldInputs" style="display:none">
+        <div class="field-row">
+            <div class="field" style="margin:0"><label class="field-label">重量</label><input type="number" id="goldWeight" placeholder="0"></div>
+            <div class="field" style="margin:0"><label class="field-label">單位</label>
+                <select id="goldUnit"><option value="tw-tael">錢（3.75g）</option><option value="gram">公克</option><option value="oz">盎司</option></select>
+            </div>
+        </div>
+    </div>
+
+    <!-- 負債詳細 -->
+    <div id="debtInputs" style="display:none">
+        <div class="field"><label class="field-label">負債名稱</label><input type="text" id="debtName" placeholder="例：中信房貸 / 玉山信貸"></div>
+        <div class="field-row">
+            <div class="field" style="margin:0"><label class="field-label">原始貸款金額</label><input type="number" id="debtOriginal" placeholder="例：8,000,000"></div>
+            <div class="field" style="margin:0"><label class="field-label">目前剩餘本金</label><input type="number" id="debtPrincipal" placeholder="例：7,500,000"></div>
+        </div>
+        <div class="field-row3" style="margin-bottom:14px">
+            <div class="field" style="margin:0"><label class="field-label">貸款年限</label><input type="number" id="debtYears" placeholder="例：30"></div>
+            <div class="field" style="margin:0"><label class="field-label">年利率 %</label><input type="number" step="0.01" id="debtRate" placeholder="例：2.06"></div>
+            <div class="field" style="margin:0"><label class="field-label">寬限期（月）</label><input type="number" id="debtGrace" placeholder="例：24"></div>
+        </div>
+        <div id="debtPaymentPreview" style="display:none" class="info-box green"></div>
+    </div>
+
+    <!-- 一般 -->
+    <div id="generalInputs" style="display:none">
+        <div class="field"><label class="field-label">資產名稱</label><input type="text" id="inputName" placeholder="例：薪資 / 出租收入"></div>
+        <div class="field"><label class="field-label">金額（TWD）</label><input type="number" id="inputValue" placeholder="0"></div>
+        <div id="receivableOptions" style="display:none">
+            <label class="checkbox-field"><input type="checkbox" id="isMonthlyIncome"><span>這是每月固定 Cashflow</span></label>
+        </div>
+    </div>
+
+    <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeAddModal()">取消</button>
+        <button class="btn-save" onclick="saveAsset()">儲存紀錄</button>
+    </div>
+</div>
+</div>
+
+<script>
+const STORAGE_KEY = 'percento_user_data';
+const STORAGE_BACKUP_KEY = 'percento_user_data_backup';
+const STORAGE_ENVELOPE_KEY = 'percento_user_data_envelope';
+const IDB_NAME = 'percento_storage';
+const IDB_STORE = 'records';
+let USD_TWD = 32.3;
+
+// ── Google Sheets 同步 ──
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbzvdwuoFt58cMa-33mBzfRAJbaCmrnA97nDVgT0PGcdoKb4Io2nrP6A6Tqm32ktT3sp/exec';
+
+function setSyncStatus(status, color) {
+    const el = document.getElementById('syncStatus');
+    if (!el) return;
+    const colors = { green:'#099268', amber:'#e67700', red:'#e03131', grey:'#9ca3af' };
+    el.textContent = status;
+    el.style.color = colors[color] || colors.grey;
+}
+
+async function loadFromSheets() {
+    setSyncStatus('同步中…', 'amber');
+    try {
+        const res = await fetch(GAS_URL + '?t=' + Date.now(), { redirect: 'follow' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const json = await res.json();
+        const remote = JSON.parse(json.data || '[]');
+        if (Array.isArray(remote) && remote.length > 0) {
+            assets = remote;
+            saveLocalAssets();
+            setSyncStatus('已同步 ✓', 'green');
+            return true;
+        }
+        if (assets.length > 0) await saveToSheets();
+        else setSyncStatus('已同步 ✓', 'green');
+        return false;
+    } catch(e) {
+        console.warn('loadFromSheets error:', e);
+        setSyncStatus('離線模式', 'grey');
+        return false;
+    }
+}
+
+async function saveToSheets() {
+    try {
+        // no-cors 讓瀏覽器不擋請求；form-urlencoded 讓 GAS 用 e.parameter.data 讀取
+        await fetch(GAS_URL, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: 'data=' + encodeURIComponent(JSON.stringify(assets))
+        });
+        setSyncStatus('已同步 ✓', 'green');
+    } catch(e) {
+        console.warn('saveToSheets error:', e);
+        setSyncStatus('同步失敗', 'red');
+    }
+}
+
+saveToSheets = async function() {
+    try {
+        const payload = JSON.stringify(assets);
+        await fetch(GAS_URL, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: 'data=' + encodeURIComponent(payload)
+        });
+        setSyncStatus('已同步', 'green');
+    } catch(e) {
+        console.warn('saveToSheets override error:', e);
+        setSyncStatus('同步失敗', 'red');
+    }
+};
+
+function readStoredArray(key) {
+    try {
+        const value = localStorage.getItem(key);
+        const parsed = JSON.parse(value || '[]');
+        if (Array.isArray(parsed)) return parsed;
+        if (Array.isArray(parsed?.assets)) return parsed.assets;
+        return [];
+    } catch(e) {
+        console.warn('readStoredArray error:', key, e);
+        return [];
+    }
+}
+
+function saveLocalAssets() {
+    try {
+        const raw = JSON.stringify(assets);
+        const envelope = JSON.stringify({ savedAt: Date.now(), assets });
+        localStorage.setItem(STORAGE_KEY, raw);
+        localStorage.setItem(STORAGE_BACKUP_KEY, raw);
+        localStorage.setItem(STORAGE_ENVELOPE_KEY, envelope);
+    } catch(e) {
+        console.warn('saveLocalAssets error:', e);
+    }
+}
+
+function openPercentoDb() {
+    return new Promise((resolve, reject) => {
+        if (!window.indexedDB) { reject(new Error('IndexedDB not available')); return; }
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = () => req.result.createObjectStore(IDB_STORE);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+    });
+}
+
+async function saveIndexedAssets() {
+    try {
+        const db = await openPercentoDb();
+        await new Promise((resolve, reject) => {
+            const tx = db.transaction(IDB_STORE, 'readwrite');
+            tx.objectStore(IDB_STORE).put({ savedAt: Date.now(), assets }, STORAGE_KEY);
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error);
+        });
+        db.close();
+    } catch(e) {
+        console.warn('saveIndexedAssets error:', e);
+    }
+}
+
+async function loadIndexedAssets() {
+    try {
+        const db = await openPercentoDb();
+        const record = await new Promise((resolve, reject) => {
+            const tx = db.transaction(IDB_STORE, 'readonly');
+            const req = tx.objectStore(IDB_STORE).get(STORAGE_KEY);
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+        });
+        db.close();
+        return Array.isArray(record?.assets) ? record.assets : [];
+    } catch(e) {
+        console.warn('loadIndexedAssets error:', e);
+        return [];
+    }
+}
+
+function persistAssets() {
+    saveLocalAssets();
+    saveIndexedAssets();
+    saveToSheets();
+}
+
+function getInitialAssets() {
+    const v5 = readStoredArray('percento_assets_v5');
+    const v6 = readStoredArray('percento_assets_v6');
+    const curr = readStoredArray(STORAGE_KEY);
+    const backup = readStoredArray(STORAGE_BACKUP_KEY);
+    const envelope = readStoredArray(STORAGE_ENVELOPE_KEY);
+    if (curr.length > 0) return curr;
+    if (backup.length > 0) return backup;
+    if (envelope.length > 0) return envelope;
+    if (curr.length === 0 && (v5.length > 0 || v6.length > 0)) {
+        const m = [...v6];
+        v5.forEach(i => { if (!m.some(x => x.id === i.id)) m.push(i); });
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(m)); } catch(e) { console.warn('migration save error:', e); }
+        return m;
+    }
+    return curr;
+}
+
+let assets = getInitialAssets();
+let myChart = null;
+let openCategories = new Set();
+
+const CAT_CONFIG = {
+    'stocks-tw': { label:'台股',     color:'#e03131' },
+    'stocks-us': { label:'美股',     color:'#1971c2' },
+    'bonds':     { label:'債券',     color:'#7048e8' },
+    'gold':      { label:'黃金',     color:'#e67700' },
+    'fixed':     { label:'固定資產', color:'#099268' },
+    'cash':      { label:'流動資產', color:'#0c8599' },
+    'receivable':{ label:'應收款',   color:'#c2255c' },
+    'debt':      { label:'負債',     color:'#9ca3af' }
+};
+
+// ── Claude API + web_search 查詢即時價格 ──
+async function fetchPriceViaClaude(query) {
+    try {
+        const resp = await fetch('https://api.anthropic.com/v1/messages', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                model: 'claude-sonnet-4-20250514',
+                max_tokens: 200,
+                tools: [{ type: 'web_search_20250305', name: 'web_search' }],
+                system: '你是金融資料助手。請用網路搜尋最新行情，然後只回覆一個純數字（不含貨幣符號、逗號或任何文字）。',
+                messages: [{ role: 'user', content: query }]
+            })
+        });
+        const data = await resp.json();
+        const texts = (data.content || []).filter(b => b.type === 'text').map(b => b.text);
+        const raw = texts[texts.length - 1] || '0';
+        const num = parseFloat(raw.replace(/[^\d.]/g, ''));
+        return isNaN(num) ? 0 : num;
+    } catch(e) {
+        console.warn('fetchPriceViaClaude error:', e);
+        return 0;
+    }
+}
+
+function toYahooSymbol(symbol, category) {
+    const s = String(symbol || '').trim().toUpperCase();
+    if (!s) return '';
+    if (category === 'stocks-tw' && !/\.(TW|TWO)$/i.test(s)) return `${s}.TW`;
+    return s;
+}
+
+async function fetchYahooPrice(symbol) {
+    const yahooSymbol = encodeURIComponent(symbol);
+    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${yahooSymbol}?range=1d&interval=1d&_=${Date.now()}`;
+    try {
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        const result = data?.chart?.result?.[0];
+        const meta = result?.meta || {};
+        const quote = result?.indicators?.quote?.[0] || {};
+        const closes = (quote.close || []).filter(v => Number.isFinite(v));
+        const price = meta.regularMarketPrice ?? closes[closes.length - 1] ?? meta.previousClose;
+        const num = Number(price);
+        return Number.isFinite(num) && num > 0 ? num : 0;
+    } catch(e) {
+        console.warn('fetchYahooPrice error:', symbol, e);
+        return 0;
+    }
+}
+
+async function refreshUsdTwdRate() {
+    const rate = await fetchTwelveDataPrice('USD/TWD', false);
+    if (rate > 0) USD_TWD = rate;
+    return USD_TWD;
+}
+
+function getTwelveDataApiKey(shouldPrompt = false) {
+    let key = localStorage.getItem('percento_twelvedata_api_key') || '';
+    if (!key && shouldPrompt) {
+        key = prompt('要自動更新美股和美元匯率，請輸入 Twelve Data 免費 API key。先留空也可以使用示範 key，但可更新的代號有限。') || '';
+        key = key.trim();
+        if (key) localStorage.setItem('percento_twelvedata_api_key', key);
+    }
+    return key || 'demo';
+}
+
+async function fetchTwelveDataPrice(symbol, shouldPrompt = true) {
+    const apiKey = getTwelveDataApiKey(shouldPrompt);
+    const url = `https://api.twelvedata.com/price?symbol=${encodeURIComponent(symbol)}&apikey=${encodeURIComponent(apiKey)}`;
+    try {
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        const price = Number(data?.price);
+        if (Number.isFinite(price) && price > 0) return price;
+        console.warn('fetchTwelveDataPrice no price:', symbol, data);
+        return 0;
+    } catch(e) {
+        console.warn('fetchTwelveDataPrice error:', symbol, e);
+        return 0;
+    }
+}
+
+async function fetchTwseClose(symbol) {
+    const stockNo = String(symbol || '').trim().toUpperCase().replace(/\.(TW|TWO)$/i, '');
+    if (!/^\d{4,6}[A-Z]?$/.test(stockNo)) return 0;
+    const url = `https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?stockNo=${encodeURIComponent(stockNo)}&response=json&_=${Date.now()}`;
+    try {
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        const rows = Array.isArray(data?.data) ? data.data : [];
+        for (let i = rows.length - 1; i >= 0; i--) {
+            const close = Number(String(rows[i]?.[6] || '').replace(/,/g, ''));
+            if (Number.isFinite(close) && close > 0) return close;
+        }
+        return 0;
+    } catch(e) {
+        console.warn('fetchTwseClose error:', symbol, e);
+        return 0;
+    }
+}
+
+async function fetchStockPrice(asset) {
+    if (asset.category === 'stocks-tw') {
+        const twsePrice = await fetchTwseClose(asset.symbol);
+        if (twsePrice > 0) return twsePrice;
+        return fetchYahooPrice(toYahooSymbol(asset.symbol, asset.category));
+    }
+    return fetchTwelveDataPrice(asset.symbol);
+}
+
+async function fetchAllPrices() {
+    const btn = document.getElementById('refreshBtn');
+    const icon = document.getElementById('refreshIcon');
+    btn.disabled = true; icon.classList.add('spinning');
+    setSyncStatus('更新行情中', 'amber');
+    await refreshUsdTwdRate();
+
+    // 黃金
+    let goldUSD = 0;
+    if (assets.some(a => a.type === 'gold')) {
+        goldUSD = await fetchTwelveDataPrice('XAU/USD', false);
+    }
+
+    for (const a of assets) {
+        if (a.type === 'stock') {
+            let q;
+            if (a.category === 'stocks-tw') {
+                q = `台股 ${a.symbol}.TW 今日最新股價 TWD，只回覆數字`;
+            } else {
+                q = `Stock ${a.symbol} current price USD, number only`;
+            }
+            const price = await fetchStockPrice(a);
+            if (price > 0) {
+                a.price = price;
+                a.value = a.category === 'stocks-tw'
+                    ? price * a.shares
+                    : price * a.shares * USD_TWD;
+            }
+        } else if (a.type === 'bond_etf') {
+            // 查詢目前淨值
+            let q;
+            if (/^\d{4,6}[A-Z]?$/.test(a.symbol)) {
+                q = `台灣 ETF ${a.symbol} 最新淨值或收盤價 TWD，只回覆數字`;
+            } else {
+                q = `ETF ${a.symbol} latest price or NAV USD, number only`;
+            }
+            const isTwEtf = /^\d{4,6}[A-Z]?$/.test(a.symbol);
+            const nav = isTwEtf ? await fetchTwseClose(a.symbol) : await fetchTwelveDataPrice(a.symbol);
+            if (nav > 0) {
+                if (!a.originalNav || a.originalNav === 0) a.originalNav = nav;
+                const ratio = nav / a.originalNav;
+                a.value = a.investedAmount * ratio;
+                a.currentNav = nav;
+            } else {
+                if (!a.value || a.value === 0) a.value = a.investedAmount;
+            }
+        } else if (a.type === 'gold' && goldUSD > 0) {
+            const pricePerGram = (goldUSD / 31.1035) * USD_TWD;
+            const grams = a.unit === 'tw-tael' ? a.weight * 3.75
+                        : a.unit === 'oz'       ? a.weight * 31.1035
+                        : a.weight;
+            a.value = grams * pricePerGram;
+        }
+    }
+
+    render({ persist:true });
+    setSyncStatus('行情已更新', 'green');
+    btn.disabled = false; icon.classList.remove('spinning');
+}
+
+// ── 負債月付款計算 ──
+function calcMonthlyPayment(principal, annualRate, totalYears, gracePeriodMonths) {
+    const r = annualRate / 100 / 12;
+    const n = totalYears * 12;
+    const gracePayment = Math.round(principal * r);
+    const rem = n - gracePeriodMonths;
+    let normalPayment;
+    if (r === 0) { normalPayment = Math.round(principal / rem); }
+    else { normalPayment = Math.round(principal * r * Math.pow(1+r, rem) / (Math.pow(1+r, rem) - 1)); }
+    return { gracePayment, normalPayment };
+}
+
+function updateDebtPreview() {
+    const principal = Number(document.getElementById('debtPrincipal').value);
+    const years = Number(document.getElementById('debtYears').value);
+    const rate = Number(document.getElementById('debtRate').value);
+    const grace = Number(document.getElementById('debtGrace').value) || 0;
+    const preview = document.getElementById('debtPaymentPreview');
+    if (principal > 0 && years > 0 && rate > 0) {
+        const { gracePayment, normalPayment } = calcMonthlyPayment(principal, rate, years, grace);
+        preview.innerHTML = grace > 0
+            ? `📋 寬限期間月付利息 <strong>${gracePayment.toLocaleString()}</strong> 元 → 之後本息攤還 <strong>${normalPayment.toLocaleString()}</strong> 元 / 月`
+            : `📋 每月本息攤還 <strong>${normalPayment.toLocaleString()}</strong> 元`;
+        preview.style.display = 'block';
+    } else { preview.style.display = 'none'; }
+}
+
+// ── UI ──
+async function init() {
+    document.getElementById('currentDate').textContent =
+        new Date().toLocaleDateString('zh-TW', { year:'numeric', month:'long', day:'numeric' });
+    toggleInputMode();
+    ['debtPrincipal','debtYears','debtRate','debtGrace'].forEach(id =>
+        document.getElementById(id)?.addEventListener('input', updateDebtPreview));
+
+    // 先顯示本地資料，再從 Sheets 拉最新
+    render();
+    try { await navigator.storage?.persist?.(); } catch(e) { console.warn('storage persist error:', e); }
+
+    const indexedAssets = await loadIndexedAssets();
+    if (assets.length === 0 && indexedAssets.length > 0) {
+        assets = indexedAssets;
+        saveLocalAssets();
+    }
+
+    render();
+    await loadFromSheets();
+    render();
+    if (assets.some(a => ['stock','gold','bond_etf'].includes(a.type))) fetchAllPrices();
+}
+
+function toggleInputMode() {
+    const cat = document.getElementById('inputCategory').value;
+    document.getElementById('stockInputs').style.display   = ['stocks-tw','stocks-us'].includes(cat) ? 'block' : 'none';
+    document.getElementById('bondInputs').style.display    = cat === 'bonds'      ? 'block' : 'none';
+    document.getElementById('goldInputs').style.display    = cat === 'gold'       ? 'block' : 'none';
+    document.getElementById('debtInputs').style.display    = cat === 'debt'       ? 'block' : 'none';
+    document.getElementById('generalInputs').style.display = ['fixed','cash','receivable'].includes(cat) ? 'block' : 'none';
+    document.getElementById('receivableOptions').style.display = cat === 'receivable' ? 'block' : 'none';
+}
+
+function openAddModal()  { document.getElementById('addModal').classList.add('open'); }
+function closeAddModal() { document.getElementById('addModal').classList.remove('open'); }
+
+function saveAsset() {
+    const cat = document.getElementById('inputCategory').value;
+    const item = { id: Date.now(), category: cat };
+
+    if (cat === 'stocks-tw' || cat === 'stocks-us') {
+        const sym = document.getElementById('inputSymbol').value.trim().toUpperCase();
+        const shares = Number(document.getElementById('inputShares').value);
+        if (!sym || !shares) { alert('請填寫代號與股數'); return; }
+        Object.assign(item, { type:'stock', symbol:sym, shares, name:sym, value:0 });
+
+    } else if (cat === 'bonds') {
+        const sym = document.getElementById('bondSymbol').value.trim().toUpperCase();
+        const invested = Number(document.getElementById('bondAmount').value);
+        if (!sym || !invested) { alert('請填寫代號與投入金額'); return; }
+        Object.assign(item, {
+            type:'bond_etf', symbol:sym, name:`${sym} 債券`,
+            investedAmount:invested, originalNav:0, currentNav:0,
+            coupon: Number(document.getElementById('bondCoupon').value) || 0,
+            frequency: Number(document.getElementById('bondFrequency').value),
+            value: invested
+        });
+
+    } else if (cat === 'gold') {
+        const w = Number(document.getElementById('goldWeight').value);
+        if (!w) { alert('請填寫重量'); return; }
+        Object.assign(item, { type:'gold', name:'實體黃金', weight:w, unit:document.getElementById('goldUnit').value, value:0 });
+
+    } else if (cat === 'debt') {
+        const principal = Number(document.getElementById('debtPrincipal').value);
+        if (!principal) { alert('請填寫剩餘本金'); return; }
+        const years = Number(document.getElementById('debtYears').value) || 0;
+        const rate  = Number(document.getElementById('debtRate').value)  || 0;
+        const grace = Number(document.getElementById('debtGrace').value) || 0;
+        let gracePayment = 0, normalPayment = 0;
+        if (years > 0 && rate > 0) {
+            ({ gracePayment, normalPayment } = calcMonthlyPayment(principal, rate, years, grace));
+        }
+        Object.assign(item, {
+            type:'debt_detail',
+            name: document.getElementById('debtName').value || '貸款',
+            originalAmount: Number(document.getElementById('debtOriginal').value) || principal,
+            value: principal, years, rate, gracePeriod: grace,
+            gracePayment, normalPayment
+        });
+
+    } else {
+        const name = document.getElementById('inputName').value;
+        const val  = Number(document.getElementById('inputValue').value);
+        if (!name || !val) { alert('請填寫名稱與金額'); return; }
+        Object.assign(item, { type:'general', name, value:val });
+        if (cat === 'receivable') item.isMonthlyIncome = document.getElementById('isMonthlyIncome').checked;
+    }
+
+    assets.push(item);
+    closeAddModal();
+    render({ persist:true });
+    if (['stock','gold','bond_etf'].includes(item.type)) fetchAllPrices();
+}
+
+function deleteAsset(id) {
+    if (confirm('確定刪除？')) { assets = assets.filter(a => a.id !== id); render({ persist:true }); }
+}
+
+// ── Render ──
+function fmt(n) { return '$' + Math.round(Number(n) || 0).toLocaleString(); }
+
+function render(options = {}) {
+    const shouldPersist = options === true || options.persist === true;
+    let tAssets = 0, tDebt = 0, tIncome = 0;
+    const catTotals = {};
+
+    Object.keys(CAT_CONFIG).forEach(key => {
+        const items = assets.filter(a => a.category === key);
+        const sum = items.reduce((s, a) => s + (Number(a.value) || 0), 0);
+        catTotals[key] = sum;
+        if (key === 'debt') tDebt += sum; else tAssets += sum;
+        items.forEach(item => {
+            if (item.isMonthlyIncome) tIncome += Number(item.value);
+            if (item.type === 'bond_etf' && item.coupon) tIncome += (item.value * (item.coupon / 100)) / 12;
+        });
+    });
+
+    const net = tAssets - tDebt;
+    document.getElementById('totalNetWorth').innerHTML = `<span class="hero-currency">TWD </span>${Math.round(net).toLocaleString()}`;
+    document.getElementById('totalAssets').textContent = fmt(tAssets);
+    document.getElementById('totalDebt').textContent   = fmt(tDebt);
+    document.getElementById('totalMonthlyIncome').textContent = `+${fmt(tIncome)}`;
+
+    updateChart(catTotals, tAssets);
+    renderList(catTotals);
+    if (shouldPersist) persistAssets();
+}
+
+function updateChart(totals, tAssets) {
+    const entries = Object.entries(totals).filter(([k, v]) => v > 0 && k !== 'debt');
+    const canvas = document.getElementById('assetChart');
+    const legend = document.getElementById('chartLegend');
+    if (myChart) myChart.destroy();
+    myChart = new Chart(canvas.getContext('2d'), {
+        type: 'doughnut',
+        data: {
+            labels: entries.map(([k]) => CAT_CONFIG[k].label),
+            datasets: [{ data: entries.map(([,v]) => v), backgroundColor: entries.map(([k]) => CAT_CONFIG[k].color), borderWidth:0, hoverOffset:4 }]
+        },
+        options: { plugins:{ legend:{display:false}, tooltip:{enabled:false} }, cutout:'72%', responsive:true, maintainAspectRatio:true }
+    });
+    legend.innerHTML = entries.map(([k, v]) => {
+        const pct = tAssets > 0 ? ((v/tAssets)*100).toFixed(1) : '0.0';
+        return `<div class="legend-item"><div class="legend-dot" style="background:${CAT_CONFIG[k].color}"></div><span>${CAT_CONFIG[k].label}</span><span class="legend-pct">${pct}%</span></div>`;
+    }).join('');
+}
+
+function renderList(catTotals) {
+    const list = document.getElementById('categoryList');
+    list.innerHTML = '';
+
+    Object.entries(CAT_CONFIG).forEach(([key, cfg]) => {
+        const items = assets.filter(a => a.category === key);
+        if (catTotals[key] === 0 && items.length === 0) return;
+        const isOpen = openCategories.has(key);
+
+        const itemsHtml = items.map(item => {
+            let sub = '';
+            if (item.type === 'stock') {
+                sub = `${item.symbol} · ${Number(item.shares).toLocaleString()} 股` + (item.price ? ` · @${item.price.toLocaleString()}` : ' · 待更新');
+            } else if (item.type === 'bond_etf') {
+                sub = `${item.symbol} · 投入 ${fmt(item.investedAmount)}` + (item.coupon ? ` · 配息 ${item.coupon}%` : '');
+            } else if (item.type === 'gold') {
+                const ul = item.unit === 'tw-tael' ? '錢' : item.unit === 'oz' ? '盎司' : '公克';
+                sub = `${item.weight} ${ul}`;
+            }
+
+            let debtDetailHtml = '';
+            if (item.type === 'debt_detail') {
+                debtDetailHtml = `<div class="debt-detail">
+                    ${item.originalAmount ? `<div class="ddi"><div class="ddl">原始貸款</div><div class="ddv">${fmt(item.originalAmount)}</div></div>` : ''}
+                    <div class="ddi"><div class="ddl">剩餘本金</div><div class="ddv">${fmt(item.value)}</div></div>
+                    ${item.rate  ? `<div class="ddi"><div class="ddl">年利率</div><div class="ddv">${item.rate}%</div></div>` : ''}
+                    ${item.years ? `<div class="ddi"><div class="ddl">貸款年限</div><div class="ddv">${item.years} 年</div></div>` : ''}
+                    ${item.gracePeriod ? `<div class="ddi"><div class="ddl">寬限期</div><div class="ddv">${item.gracePeriod} 個月</div></div>` : ''}
+                    ${item.normalPayment ? `<div class="ddi"><div class="ddl">月付（本息）</div><div class="ddv">${item.normalPayment.toLocaleString()}</div></div>` : ''}
+                    ${item.gracePayment && item.gracePeriod > 0 ? `<div class="ddi"><div class="ddl">月付（寬限）</div><div class="ddv">${item.gracePayment.toLocaleString()}</div></div>` : ''}
+                </div>`;
+            }
+
+            return `<div>
+                <div class="asset-row">
+                    <div class="asset-left">
+                        <div class="asset-name">${item.name}${item.isMonthlyIncome ? '<span class="asset-badge">Monthly</span>' : ''}${item.type === 'debt_detail' ? '<span class="asset-badge debt-b">負債</span>' : ''}</div>
+                        ${sub ? `<div class="asset-sub">${sub}</div>` : ''}
+                    </div>
+                    <div class="asset-right">
+                        <span class="asset-value">${fmt(item.value)}</span>
+                        <button class="delete-btn" onclick="deleteAsset(${item.id})">
+                            <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+                        </button>
+                    </div>
+                </div>
+                ${debtDetailHtml}
+            </div>`;
+        }).join('');
+
+        const card = document.createElement('div');
+        card.className = 'cat-card';
+        card.innerHTML = `
+            <div class="cat-header" onclick="toggleCategory('${key}', this)">
+                <div class="cat-left">
+                    <div class="cat-dot" style="background:${cfg.color}"></div>
+                    <span class="cat-name">${cfg.label}</span>
+                    <span class="cat-count">${items.length}</span>
+                </div>
+                <div class="cat-right">
+                    <span class="cat-total${key === 'debt' ? ' debt' : ''}">${fmt(catTotals[key])}</span>
+                    <span class="chevron${isOpen ? ' open' : ''}"><svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></span>
+                </div>
+            </div>
+            <div class="cat-items${isOpen ? ' open' : ''}">${itemsHtml || '<div style="padding:10px;font-size:12px;color:var(--text-dim)">尚無資料</div>'}</div>`;
+        list.appendChild(card);
+    });
+}
+
+function toggleCategory(key, headerEl) {
+    const itemsEl = headerEl.nextElementSibling;
+    const chevron = headerEl.querySelector('.chevron');
+    if (openCategories.has(key)) {
+        openCategories.delete(key); itemsEl.classList.remove('open'); chevron.classList.remove('open');
+    } else {
+        openCategories.add(key); itemsEl.classList.add('open'); chevron.classList.add('open');
+    }
+}
+
+function exportData() {
+    const blob = new Blob([JSON.stringify(assets, null, 2)], { type:'application/json' });
+    const a = Object.assign(document.createElement('a'), {
+        href: URL.createObjectURL(blob),
+        download: `percento_backup_${new Date().toISOString().slice(0,10)}.json`
+    });
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+}
+
+function importData() {
+    const input = Object.assign(document.createElement('input'), { type:'file', accept:'.json' });
+    input.onchange = e => {
+        const reader = new FileReader();
+        reader.readAsText(e.target.files[0], 'UTF-8');
+        reader.onload = ev => {
+            try {
+                const data = JSON.parse(ev.target.result);
+                if (Array.isArray(data)) { assets = data; render({ persist:true }); alert('資料已還原！'); }
+            } catch { alert('檔案格式錯誤'); }
+        };
+    };
+    input.click();
+}
+
+window.addEventListener('pagehide', saveLocalAssets);
+window.addEventListener('beforeunload', saveLocalAssets);
+window.onload = init;
+</script>
+</body>
+</html>
